@@ -49,7 +49,7 @@ class HandLandmarksDetector():
                 for landmark in hand_landmarks.landmark:
                     x,y,z = landmark.x,landmark.y,landmark.z
                     hand.extend([x,y,z])
-            hands.append(hand)
+                hands.append(hand)
         return hands,annotated_image
 
 
@@ -99,9 +99,11 @@ def run(data_path, sign_img_path, split="val",resolution=(1280,720)):
         # some key is pressed
         else:
             # pressed some key, do not push this image, assign current letter to the key just pressed
-            key = chr(key)
-            if key == "q":
-                break
+            key = key & 0xFF # Ép chuẩn ASCII để chống crash
+            if 0 <= key <= 255:
+                key = chr(key)
+                if key == "q":
+                    break
             if (is_handsign_character(key)):
                 if(current_letter is None):
                     current_letter = key

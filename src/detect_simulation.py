@@ -32,7 +32,7 @@ class HandLandmarksDetector():
                 for landmark in hand_landmarks.landmark:
                     x,y,z = landmark.x,landmark.y,landmark.z
                     hand.extend([x,y,z])
-            hands.append(hand)
+                hands.append(hand)
         return hands,annotated_image
 
 
@@ -40,7 +40,7 @@ class NeuralNetwork(nn.Module):
     def __init__(self):
         super(NeuralNetwork, self).__init__()
         self.flatten = nn.Flatten()
-        list_label = label_dict_from_config_file("hand_gesture.yaml")
+        list_label = label_dict_from_config_file("../config/hand_gesture.yaml")
         self.linear_relu_stack = nn.Sequential(
             nn.Linear(63, 128),
             nn.ReLU(),
@@ -87,7 +87,7 @@ class LightGesture:
 
         self.detector = HandLandmarksDetector()
         self.status_text = None
-        self.signs = label_dict_from_config_file("hand_gesture.yaml")
+        self.signs = label_dict_from_config_file("../config/hand_gesture.yaml")
         self.classifier = NeuralNetwork()
         self.classifier.load_state_dict(torch.load(model_path))
         self.classifier.eval()
@@ -143,53 +143,73 @@ class LightGesture:
                     if class_number != -1:
                         self.status_text = self.signs[class_number]
 
+                        # --- LOGIC ĐỘC QUYỀN: BẬT 1 THÌ TẮT 2 VÀ 3 ---
                         if self.status_text == "light1":
-                            if self.light1 == False:
-                                print("lights on")
-                                self.light1=True
+                            # Chỉ thực hiện nếu trạng thái hiện tại chưa phải là (Sáng, Tắt, Tắt)
+                            if not (self.light1 == True and self.light2 == False and self.light3 == False):
+                                self.light1, self.light2, self.light3 = True, False, False
+                                print("Bật đèn 1, tắt các đèn khác")
                                 if self.device:
                                     self.controller.switch_actuator_1(True)
+                                    time.sleep(0.03)
+                                    self.controller.switch_actuator_2(False)
+                                    time.sleep(0.03)
+                                    self.controller.switch_actuator_3(False)
+
                         elif self.status_text == "light2":
-                            if self.light2 == False:
-                                self.light2=True
+                            if not (self.light1 == False and self.light2 == True and self.light3 == False):
+                                self.light1, self.light2, self.light3 = False, True, False
+                                print("Bật đèn 2, tắt các đèn khác")
                                 if self.device:
+                                    self.controller.switch_actuator_1(False)
+                                    time.sleep(0.03)
                                     self.controller.switch_actuator_2(True)
+                                    time.sleep(0.03)
+                                    self.controller.switch_actuator_3(False)
+
                         elif self.status_text == "light3":
-                            if self.light3 == False:
-                                self.light3=True
+                            if not (self.light1 == False and self.light2 == False and self.light3 == True):
+                                self.light1, self.light2, self.light3 = False, False, True
+                                print("Bật đèn 3, tắt các đèn khác")
                                 if self.device:
+                                    self.controller.switch_actuator_1(False)
+                                    time.sleep(0.03)
+                                    self.controller.switch_actuator_2(False)
+                                    time.sleep(0.03)
                                     self.controller.switch_actuator_3(True)          
+
+                        # --- LOGIC TURN ON: BẬT TẤT CẢ ---
                         elif self.status_text == "turn_on":
-                            self.light1 = self.light2 = self.light3 = True    
-                            if  self.light1 and  self.light2 and  self.light3:
-                                pass
-                            else:
+                            # Chỉ thực hiện nếu có ít nhất 1 đèn đang tắt
+                            if not (self.light1 and self.light2 and self.light3):
                                 self.light1 = self.light2 = self.light3 = True
+                                print("Bật TOÀN BỘ đèn")
                                 if self.device:
-                                    self.controller.switch_actuator_1(self.light1)
+                                    self.controller.switch_actuator_1(True)
                                     time.sleep(0.03)
-                                    self.controller.switch_actuator_2(self.light2)
+                                    self.controller.switch_actuator_2(True)
                                     time.sleep(0.03)
-                                    self.controller.switch_actuator_3(self.light3)                                       
+                                    self.controller.switch_actuator_3(True)                                       
+
+                        # --- LOGIC TURN OFF: TẮT TẤT CẢ ---
                         elif self.status_text == "turn_off":
-                            if not self.light1 and not self.light2 and not self.light3:
-                                pass
-                            else:
+                            # Chỉ thực hiện nếu có ít nhất 1 đèn đang sáng
+                            if self.light1 or self.light2 or self.light3:
                                 self.light1 = self.light2 = self.light3 = False
+                                print("Tắt TOÀN BỘ đèn")
                                 if self.device:
-                                    self.controller.switch_actuator_1(self.light1)
+                                    self.controller.switch_actuator_1(False)
                                     time.sleep(0.03)
-                                    self.controller.switch_actuator_2(self.light2)
+                                    self.controller.switch_actuator_2(False)
                                     time.sleep(0.03)
-                                    self.controller.switch_actuator_3(self.light3)
-                                
+                                    self.controller.switch_actuator_3(False)
                     else:
                         self.status_text = "undefined command"
                         
             else:
                 self.status_text = None
 
-            img = self.light_simulation(img, [self.light1, self.light2, self.light3])
+            img = self.light_device(img, [self.light1, self.light2, self.light3])
 
             cv2.putText(img, self.status_text, (5,20), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2, cv2.LINE_AA)
             cv2.namedWindow('window', cv2.WINDOW_NORMAL)
@@ -204,6 +224,6 @@ class LightGesture:
 
 if __name__ == "__main__":
 
-    model_path = "./models/model_02-11 15_19_NeuralNetwork_best"
-    light = LightGesture(model_path, device=True)
+    model_path = "../models/model_hand_gesture_best.pth"
+    light = LightGesture(model_path, device=False)
     light.run()
